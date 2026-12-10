@@ -139,6 +139,11 @@ Copy-Item -Path (Join-Path $addonSrc '*') -Destination $buildDir -Recurse -Force
 Get-ChildItem -Path $buildDir -Filter '__pycache__' -Recurse -Directory -ErrorAction SilentlyContinue |
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 
+# nor the engine log the shim writes beside itself whenever the driver runs from the
+# source tree, as it does under tools\pitch_check
+Get-ChildItem -Path $buildDir -Filter '_infovox_host.log' -Recurse -File -ErrorAction SilentlyContinue |
+    Remove-Item -Force -ErrorAction SilentlyContinue
+
 Step 3 "Copying the Infovox engine"
 
 $engineOut = Join-Path $buildDir 'synthDrivers32\Ivx330'

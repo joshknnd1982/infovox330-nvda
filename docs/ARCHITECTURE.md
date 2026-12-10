@@ -63,6 +63,25 @@ wrinkle here worth noting: because some SAPI 4 voices reset all prosody on recei
 prosody command while others never restore it, the driver brackets any sequence containing
 prosody with explicit defaults at both ends.
 
+That bracketing is why the next quirk matters. Infovox 330 reads the `\Pit=` tag on a
+different scale from `ITTSAttributes::PitchSet`. The two agree only around 130 to 140. Below
+that a tag comes out lower than `PitchSet` with the same number, and above it higher. The
+engine also keeps a tag's pitch for all later speech. The pitch slider goes through
+`PitchSet`, but NVDA's capital-letter pitch change arrives as tags: one to raise the pitch,
+then one to restore it. So passing the number through unchanged left the voice at a
+different pitch after every capital. On the male voices, whose default pitch is about 100,
+that meant typically about 9 percent lower (issue #1). Rate and volume tags do not have this problem:
+`\Spd=` and `\Vol=` match `SpeedSet` and `VolumeSet` exactly.
+
+`SynthDriver._pitchTagValue` converts a `PitchSet` value into the tag value that sounds the
+same, using the `_PITCH_TAG_EQUIVALENTS` table. The table was measured by rendering speech
+both ways and matching the pitch tracks. Larry, Lucy, Ingmar, Matti and Juan agree to
+within about one unit, so the mapping belongs to the engine, not to any one voice. A related change: `_get_pitch`
+reports the value the driver last set rather than asking the engine. Once a tag has played,
+`PitchGet` returns the tag's number, and reading that back would make the setting creep each
+time NVDA saved it. `tools/pitch_check/pitch_check.py` repeats the measurement, either as a
+regression check or to regenerate the table.
+
 Two workarounds exist purely because engines of this era were unreliable about COM reference
 counting. Both `SynthDriverBufSink` and `SynthDriverAudio` override `IUnknown_Release` to
 refuse to drop to zero while a `_allowDelete` flag is false, because engines have been

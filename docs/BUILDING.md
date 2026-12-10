@@ -159,6 +159,24 @@ the engine layer or the NVDA layer — a distinction that saves a lot of time.
 Both expect the companion diagnostic executables from the original working folder, which are
 not part of this repository.
 
+`pitch_check/pitch_check.py` is different: it needs nothing outside the repository except
+32-bit Python with `comtypes` and `numpy`. It runs the real driver against the real engine,
+with small stand-ins for the NVDA modules the driver imports, records the speech, and
+measures its pitch. With no arguments it checks that speech after a capital letter is at the
+same pitch as speech before it, the bug fixed in 1.0.2, and exits non-zero if not. Run
+`pitch_check.py calibrate` to regenerate the table the driver uses to convert pitch values
+for the engine's `\Pit=` tag. [ARCHITECTURE.md](ARCHITECTURE.md) explains why that table
+exists.
+
+```powershell
+py -3.14-32 -m venv .venv32
+.venv32\Scripts\python -m pip install comtypes numpy
+.venv32\Scripts\python tools\pitch_check\pitch_check.py
+```
+
+The engine writes `_infovox_host.log` into the source tree when it runs this way. Git
+ignores the log and the build leaves it out of the add-on.
+
 ## A note on rebuilding the shim
 
 `infovox_host.dll` is committed as a binary because its C source is not currently part of

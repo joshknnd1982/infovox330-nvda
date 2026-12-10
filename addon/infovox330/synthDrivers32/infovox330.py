@@ -775,6 +775,40 @@ class SynthDriver(SynthDriver):
 	supportedNotifications = {synthIndexReached, synthDoneSpeaking}
 	_host = None  # ctypes handle to infovox_host.dll
 
+	# Infovox 330 reads the inline \Pit=\ tag on a different scale from
+	# ITTSAttributes::PitchSet, although both report the same number back through
+	# PitchGet. The two agree only around 130 to 140: below that a tag is lower than
+	# PitchSet with the same value, above it higher. Sending the user's pitch as a tag
+	# unconverted therefore changes the voice, and because the engine keeps a tag's
+	# pitch for all later speech, the change sticks. That is what made the voice drop
+	# after every capital letter (issue #1): NVDA's capital pitch change makes the
+	# driver emit \Pit=\ to raise the pitch and again to restore it, and the "restore"
+	# landed somewhere else. The male voices default to about 100, where it came out
+	# 3 to 16 percent lower (typically 9); the female voices default to between 150 and
+	# 170, where it came out 3 to 6 percent higher.
+	# Each pair below is (PitchSet value, tag value giving the same pitch contour),
+	# measured by matching the pitch track of rendered speech for Larry, Lucy and
+	# Ingmar, and confirmed on Matti and Juan. The voices agree to within about one
+	# unit, so the mapping belongs to the engine rather than to any voice. Values in
+	# between are interpolated. tools/pitch_check regenerates and checks this table.
+	_PITCH_TAG_EQUIVALENTS = (
+		(30, 58.2), (40, 63.4), (50, 71.8), (60, 79.7), (70, 86.3), (80, 94.4),
+		(90, 102.3), (100, 107.9), (110, 116.1), (120, 124.1), (130, 130.1),
+		(140, 140.1), (150, 146.1), (160, 152.0), (170, 161.7), (180, 167.7),
+		(190, 175.9), (200, 184.0), (210, 190.2), (220, 198.3), (230, 206.1),
+		(240, 212.3), (250, 220.0),
+	)
+
+	@classmethod
+	def _pitchTagValue(cls, param: int) -> int:
+		"""Convert a PitchSet-scale pitch to the \\Pit=\\ tag value that sounds the same."""
+		table = cls._PITCH_TAG_EQUIVALENTS
+		param = max(table[0][0], min(table[-1][0], param))
+		for (lowSet, lowTag), (highSet, highTag) in zip(table, table[1:]):
+			if param <= highSet:
+				return round(lowTag + (highTag - lowTag) * (param - lowSet) / (highSet - lowSet))
+		return round(table[-1][1])
+
 	@classmethod
 	def check(cls):
 		import os
@@ -899,7 +933,7 @@ class SynthDriver(SynthDriver):
 				textList.append(f"\\Pau={item.time}\\")
 			elif isinstance(item, PitchCommand):
 				val = self._percentToParam(item.newValue, self._minPitch, self._maxPitch)
-				textList.append(f"\\Pit={val}\\")
+				textList.append(f"\\Pit={self._pitchTagValue(val)}\\")
 			elif isinstance(item, RateCommand):
 				val = self._percentToParam(item.newValue, self._minRate, self._maxRate)
 				textList.append(f"\\Spd={val}\\")
@@ -1058,6 +1092,7 @@ class SynthDriver(SynthDriver):
 				self._maxPitch = newVal.value
 				val = max(self._minPitch, min(self._maxPitch, self._defaultPitch + self._pitchDelta))
 				self._ttsAttrs.PitchSet(val)
+				self._pitchParam = val
 				if self._maxPitch <= self._minPitch:
 					hasPitch = False
 			except COMError:
@@ -1124,15 +1159,16 @@ class SynthDriver(SynthDriver):
 		self._rateDelta = val - self._defaultRate
 
 	def _get_pitch(self) -> int:
-		val = WORD()
-		self._ttsAttrs.PitchGet(byref(val))
-		# Sometimes the raw value can drift outside the min and max value.
-		val.value = max(min(val.value, self._maxPitch), self._minPitch)
-		return self._paramToPercent(val.value, self._minPitch, self._maxPitch)
+		# Report the pitch last applied through PitchSet rather than asking the engine.
+		# Once speech has carried a \Pit=\ tag, PitchGet returns the tag value, which is
+		# on a different scale (see _pitchTagValue). Reading that back would shift the
+		# setting every time NVDA saved it, nudging the voice a little higher each time.
+		return self._paramToPercent(self._pitchParam, self._minPitch, self._maxPitch)
 
 	def _set_pitch(self, val: int):
 		val = self._percentToParam(val, self._minPitch, self._maxPitch)
 		self._ttsAttrs.PitchSet(val)
+		self._pitchParam = val
 		self._pitchDelta = val - self._defaultPitch
 
 	def _get_volume(self) -> int:

@@ -70,6 +70,7 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .venv/
+.venv32/
 venv/
 
 # --- editors and OS --------------------------------------------------------

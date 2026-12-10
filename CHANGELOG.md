@@ -6,6 +6,39 @@ All notable changes to this project are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-10
+
+### Fixed
+
+- **The voice changed pitch after every capital letter**
+  ([#1](https://github.com/joshknnd1982/infovox330-nvda/issues/1)). NVDA raises the pitch
+  for a capital and then restores it, and the restored pitch was wrong. Measured at each
+  voice's default pitch, all thirteen male voices came out 3 to 16 percent lower than before
+  the capital, typically about 9. Lucy, Helga and AnnMarie came out 3 to 6 percent higher.
+  Either way the voice stayed there until the pitch was set again. The cause is in the
+  engine: Infovox 330 reads the inline `\Pit=` tag on a different scale from
+  `ITTSAttributes::PitchSet`, and the two agree only around a value of 140. NVDA's pitch
+  slider goes through `PitchSet`, but the capital raise and restore go through tags, and the
+  driver passed the numbers through unconverted. The engine also keeps a tag's pitch for all
+  later speech, so the mismatch outlasted the sentence it was in. The driver now converts
+  each pitch to the tag value that sounds the same. On all sixteen voices, speech after a
+  capital now measures within 2.4 percent of speech before it, and within 1 percent on all
+  but two. The capital itself is now raised by the amount NVDA asks for; before, it
+  overshot on most voices. Rate and volume tags were measured too and need no conversion.
+- The driver reported the pitch setting by reading it back from the engine. Once a pitch tag
+  has played, the engine reports the tag's number. With the conversion above, that number is
+  no longer on the slider's scale, so NVDA would have saved a slightly different pitch each
+  time and the voice would have crept upward. The driver now reports the pitch it last set.
+- `build_addon.ps1` copied `_infovox_host.log` into the add-on if the driver had been run
+  from the source tree. The build now leaves it out, as it already did for `__pycache__`.
+
+### Added
+
+- `tools/pitch_check/pitch_check.py`, which runs the real driver against the real engine
+  outside NVDA and measures the pitch of the speech it produces. By default it checks for
+  the capital-letter pitch drift above and exits non-zero if it finds it. `calibrate` mode
+  regenerates the pitch conversion table.
+
 ## [1.0.1] - 2026-08-07
 
 Housekeeping and documentation. No change to speech output: the only code removed was
